@@ -100,7 +100,9 @@
       margin-bottom: -26px;
       z-index: 3;
       filter: drop-shadow(0 4px 10px rgba(255, 77, 141, 0.45));
+      transition: transform 0.06s ease;
     }
+    .pointer.tick { transform: rotate(-18deg); }
     canvas {
       width: min(72vw, 470px);
       height: min(72vw, 470px);
@@ -121,7 +123,7 @@
     .spin-btn:disabled { opacity: 0.45; cursor: not-allowed; }
     .winner-banner {
       min-height: 36px;
-      font-size: 24px;
+      font-size: 22px;
       font-weight: 900;
       color: var(--ok);
       text-align: center;
@@ -187,6 +189,7 @@
       font-size: 15px;
       cursor: pointer;
     }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
     .btn.secondary {
       background: var(--panel-2);
       color: var(--text);
@@ -196,6 +199,7 @@
     .btn.danger { background: #ef4444; color: #fff; }
     .msg { font-size: 13px; min-height: 20px; color: var(--muted); }
     .msg.ok { color: var(--ok); font-weight: 700; }
+    .msg.err { color: #f87171; font-weight: 700; }
 
     /* القائمة المنبثقة للهوست فقط */
     .drawer-backdrop {
@@ -290,6 +294,56 @@
       gap: 12px;
       text-align: center;
     }
+
+    /* بطاقة الفائز في منتصف الشاشة */
+    .winner-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(4, 7, 14, 0.78);
+      backdrop-filter: blur(5px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 70;
+      padding: 20px;
+    }
+    .winner-modal.open { display: flex; }
+    .winner-card {
+      width: min(92vw, 480px);
+      background: radial-gradient(circle at top, #1f2a44 0%, #121725 75%);
+      border: 2px solid var(--ok);
+      box-shadow: 0 24px 70px rgba(34, 197, 94, 0.25);
+      border-radius: 24px;
+      padding: 34px 24px;
+      text-align: center;
+      display: grid;
+      gap: 14px;
+      animation: popIn 0.28s cubic-bezier(0.2, 1.3, 0.4, 1);
+    }
+    @keyframes popIn {
+      from { transform: scale(0.75); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+    .winner-label {
+      font-size: 16px;
+      color: var(--accent);
+      font-weight: 800;
+      letter-spacing: 0.5px;
+    }
+    .winner-name {
+      font-size: clamp(32px, 7vw, 52px);
+      font-weight: 900;
+      color: #fff;
+      word-break: break-word;
+      text-shadow: 0 6px 24px rgba(34, 197, 94, 0.45);
+    }
+    .winner-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-top: 6px;
+    }
   </style>
 </head>
 <body>
@@ -304,7 +358,7 @@
   <!-- شاشة البث (الهوست) -->
   <main id="hostStage" class="stage">
     <div class="wheel-stage">
-      <div class="pointer"></div>
+      <div id="pointer" class="pointer"></div>
       <canvas id="wheelCanvas" width="470" height="470"></canvas>
       <button id="spinBtn" class="spin-btn" onclick="spinWheel()">لف العجلة</button>
       <div id="winnerBanner" class="winner-banner"></div>
@@ -323,13 +377,25 @@
   <main id="joinStage" class="join-wrap">
     <div class="join-card">
       <h2>مشاركة في السحب</h2>
-      <p>أدخل اسمك فقط لتسجيله في العجلة</p>
+      <p>مشاركة واحدة فقط لكل جهاز ولكل اسم</p>
       <input id="joinRoomCode" readonly />
       <input id="joinNameInput" placeholder="اكتب اسمك هنا..." maxlength="30" onkeydown="if(event.key==='Enter')submitEntry()" />
-      <button class="btn" onclick="submitEntry()">مشاركة</button>
+      <button id="joinBtn" class="btn" onclick="submitEntry()">مشاركة</button>
       <div id="joinMsg" class="msg"></div>
     </div>
   </main>
+
+  <!-- بطاقة الفائز في منتصف الشاشة -->
+  <div id="winnerModal" class="winner-modal" onclick="if(event.target===this)closeWinnerModal()">
+    <div class="winner-card">
+      <div class="winner-label">مبروك للفائز</div>
+      <div id="winnerModalName" class="winner-name"></div>
+      <div class="winner-actions">
+        <button id="removeWinnerBtn" class="btn danger" onclick="removeWinner(); closeWinnerModal();">حذف الفائز من العجلة</button>
+        <button class="btn secondary" onclick="closeWinnerModal()">إغلاق</button>
+      </div>
+    </div>
+  </div>
 
   <!-- القائمة المنبثقة (للهوست فقط) -->
   <div id="drawerBackdrop" class="drawer-backdrop" onclick="if(event.target===this)closeDrawer()">
@@ -389,6 +455,10 @@
 
   <script>
     const HOST_PIN = '1234'; // غيّر رمز الهوست هنا قبل الرفع
+    const FIXED_FIREBASE = {
+      apiKey: 'AIzaSyAyyjpbW0rEnz75-0Bu7L914UxO4100Q',
+      databaseURL: 'https://live-wheel-28229-default-rtdb.firebaseio.com'
+    };
     const COLORS = ['#00d4ff', '#ff4d8d', '#ffb703', '#8338ec', '#06d6a0', '#fb5607', '#3a86ff', '#ffbe0b'];
 
     let isHost = false;
@@ -397,7 +467,85 @@
     let currentAngle = 0;
     let isSpinning = false;
     let lastWinner = null;
-    let dbRef = null;
+    let entriesRef = null;
+    let takenRef = null;
+    let audioCtx = null;
+
+    function normalizeName(name) {
+      return name
+        .trim()
+        .toLowerCase()
+        .replace(/\s+/g, ' ')
+        .replace(/[أإآ]/g, 'ا')
+        .replace(/ة/g, 'ه')
+        .replace(/ى/g, 'ي');
+    }
+
+    function nameKey(name) {
+      return encodeURIComponent(normalizeName(name)).replace(/\./g, '%2E');
+    }
+
+    function deviceKey() {
+      let id = localStorage.getItem('gw_device_id');
+      if (!id) {
+        id = 'dev_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+        localStorage.setItem('gw_device_id', id);
+      }
+      return id;
+    }
+
+    function deviceRoomKey() {
+      return `gw_joined_${roomCode}`;
+    }
+
+    function playTick(pitch = 920) {
+      try {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          audioCtx = new AC();
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(pitch, now);
+        osc.frequency.exponentialRampToValueAtTime(220, now + 0.035);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.045);
+
+        const ptr = document.getElementById('pointer');
+        if (ptr) {
+          ptr.classList.add('tick');
+          setTimeout(() => ptr.classList.remove('tick'), 55);
+        }
+      } catch (_) {}
+    }
+
+    function playWinFanfare() {
+      try {
+        if (!audioCtx) return;
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((freq, i) => {
+          const now = audioCtx.currentTime + i * 0.1;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.38);
+        });
+      } catch (_) {}
+    }
 
     function getBaseUrl() {
       const u = new URL(window.location.href);
@@ -427,6 +575,24 @@
       const joinUrl = buildJoinUrl(roomCode);
       document.getElementById('joinUrlInput').value = joinUrl;
       renderQr(joinUrl);
+      syncJoinLockUI();
+    }
+
+    function syncJoinLockUI() {
+      const locked = localStorage.getItem(deviceRoomKey());
+      const inp = document.getElementById('joinNameInput');
+      const btn = document.getElementById('joinBtn');
+      const msg = document.getElementById('joinMsg');
+      if (!isHost && locked) {
+        inp.disabled = true;
+        btn.disabled = true;
+        inp.value = locked;
+        msg.textContent = 'تم تسجيل مشاركتك مسبقاً من هذا الجهاز في هذا السحب.';
+        msg.className = 'msg ok';
+      } else if (!isHost) {
+        inp.disabled = false;
+        btn.disabled = false;
+      }
     }
 
     function applyRoleUI() {
@@ -435,6 +601,7 @@
       document.getElementById('plusBtn').classList.toggle('visible', isHost);
       document.getElementById('spinBtn').style.display = isHost ? 'inline-block' : 'none';
       if (!isHost) closeDrawer();
+      syncJoinLockUI();
     }
 
     function openDrawer() {
@@ -444,6 +611,16 @@
 
     function closeDrawer() {
       document.getElementById('drawerBackdrop').classList.remove('open');
+    }
+
+    function openWinnerModal(name) {
+      document.getElementById('winnerModalName').textContent = name;
+      document.getElementById('removeWinnerBtn').style.display = isHost ? 'inline-block' : 'none';
+      document.getElementById('winnerModal').classList.add('open');
+    }
+
+    function closeWinnerModal() {
+      document.getElementById('winnerModal').classList.remove('open');
     }
 
     function previewParticipant() {
@@ -488,9 +665,14 @@
       entries = [];
       lastWinner = null;
       document.getElementById('winnerBanner').textContent = '';
+      closeWinnerModal();
       updateRoomUI();
       connectRoom();
-      persistEntries();
+      if (firebase.apps.length) {
+        firebase.database().ref(`rooms/${roomCode}`).set({ entries: null, takenNames: null });
+      } else {
+        localStorage.setItem(storageKey(), '[]');
+      }
     }
 
     function storageKey() {
@@ -513,8 +695,7 @@
 
     function initFirebase() {
       const raw = localStorage.getItem('gw_fb_cfg');
-      if (!raw) return;
-      const cfg = JSON.parse(raw);
+      const cfg = raw ? JSON.parse(raw) : FIXED_FIREBASE;
       document.getElementById('fbApiKey').value = cfg.apiKey || '';
       document.getElementById('fbDbUrl').value = cfg.databaseURL || '';
       try {
@@ -527,13 +708,19 @@
 
     function connectRoom() {
       const dot = document.getElementById('statusDot');
-      if (dbRef) dbRef.off();
+      if (entriesRef) entriesRef.off();
       if (firebase.apps.length) {
-        dbRef = firebase.database().ref(`rooms/${roomCode}/entries`);
+        const root = firebase.database().ref(`rooms/${roomCode}`);
+        entriesRef = root.child('entries');
+        takenRef = root.child('takenNames');
         dot.classList.add('online');
-        dbRef.on('value', (snap) => {
+        entriesRef.on('value', (snap) => {
           const val = snap.val();
-          entries = val ? Object.entries(val).map(([id, name]) => ({ id, name })) : [];
+          entries = val
+            ? Object.entries(val).map(([id, item]) =>
+                typeof item === 'string' ? { id, name: item } : { id, name: item.name, key: item.key }
+              )
+            : [];
           renderEntries();
           drawWheel();
         });
@@ -545,197 +732,17 @@
       }
     }
 
-    function persistEntries() {
-      if (dbRef) {
-        const obj = {};
-        entries.forEach((e) => { obj[e.id] = e.name; });
-        dbRef.set(obj);
-      } else {
-        localStorage.setItem(storageKey(), JSON.stringify(entries));
-      }
+    function isDuplicateName(name) {
+      const norm = normalizeName(name);
+      return entries.some((e) => normalizeName(e.name) === norm);
     }
 
     function submitEntry() {
-      const name = document.getElementById('joinNameInput').value.trim();
-      const msg = document.getElementById('joinMsg');
-      if (!name) {
-        msg.textContent = 'اكتب اسمك أولاً.';
-        return;
-      }
-      if (firebase.apps.length) {
-        firebase.database().ref(`rooms/${roomCode}/entries`).push(name);
-        msg.textContent = 'تم تسجيل مشاركتك بنجاح.';
-        msg.className = 'msg ok';
-      } else {
-        const list = JSON.parse(localStorage.getItem(storageKey()) || '[]');
-        list.push({ id: String(Date.now() + Math.random()), name });
-        localStorage.setItem(storageKey(), JSON.stringify(list));
-        msg.textContent = 'تم التسجيل محلياً (بانتظار ربط Firebase من الهوست).';
-        msg.className = 'msg';
-      }
-      document.getElementById('joinNameInput').value = '';
-    }
-
-    function addManual() {
-      if (!isHost) return;
-      const inp = document.getElementById('manualNameInput');
+      const inp = document.getElementById('joinNameInput');
       const name = inp.value.trim();
-      if (!name) return;
-      if (dbRef) {
-        dbRef.push(name);
-      } else {
-        entries.push({ id: String(Date.now() + Math.random()), name });
-        persistEntries();
-        renderEntries();
-        drawWheel();
-      }
-      inp.value = '';
-    }
+      const msg = document.getElementById('joinMsg');
 
-    function removeEntry(id) {
-      if (!isHost) return;
-      entries = entries.filter((e) => e.id !== id);
-      persistEntries();
-      renderEntries();
-      drawWheel();
-    }
-
-    function removeWinner() {
-      if (!isHost || !lastWinner) return;
-      entries = entries.filter((e) => e.id !== lastWinner.id);
-      lastWinner = null;
-      document.getElementById('winnerBanner').textContent = '';
-      persistEntries();
-      renderEntries();
-      drawWheel();
-    }
-
-    function clearEntries() {
-      if (!isHost) return;
-      entries = [];
-      lastWinner = null;
-      document.getElementById('winnerBanner').textContent = '';
-      persistEntries();
-      renderEntries();
-      drawWheel();
-    }
-
-    function renderEntries() {
-      document.getElementById('entriesCount').textContent = entries.length;
-      const wrap = document.getElementById('entriesChips');
-      wrap.innerHTML = '';
-      entries.forEach((e) => {
-        const chip = document.createElement('div');
-        chip.className = 'chip';
-        chip.innerHTML = `<span>${e.name}</span><button onclick="removeEntry('${e.id}')">×</button>`;
-        wrap.appendChild(chip);
-      });
-    }
-
-    function drawWheel() {
-      const canvas = document.getElementById('wheelCanvas');
-      const ctx = canvas.getContext('2d');
-      const cx = canvas.width / 2;
-      const cy = canvas.height / 2;
-      const r = cx - 8;
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-      if (!entries.length) {
-        ctx.fillStyle = '#1b2234';
-        ctx.beginPath();
-        ctx.arc(cx, cy, r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#9aa6c0';
-        ctx.font = 'bold 21px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('بانتظار المشاركين...', cx, cy);
-        return;
-      }
-
-      const slice = (Math.PI * 2) / entries.length;
-      entries.forEach((entry, i) => {
-        const start = currentAngle + i * slice;
-        const end = start + slice;
-        ctx.beginPath();
-        ctx.moveTo(cx, cy);
-        ctx.arc(cx, cy, r, start, end);
-        ctx.fillStyle = COLORS[i % COLORS.length];
-        ctx.fill();
-
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.rotate(start + slice / 2);
-        ctx.fillStyle = '#090d16';
-        ctx.font = 'bold 16px sans-serif';
-        ctx.textAlign = 'right';
-        ctx.fillText(entry.name.slice(0, 16), r - 18, 6);
-        ctx.restore();
-      });
-    }
-
-    function spinWheel() {
-      if (!isHost || isSpinning || !entries.length) return;
-      isSpinning = true;
-      document.getElementById('spinBtn').disabled = true;
-      const startAngle = currentAngle;
-      const extra = (Math.PI * 2) * (6 + Math.random() * 4);
-      const duration = 4300;
-      const t0 = performance.now();
-
-      function frame(now) {
-        const p = Math.min(1, (now - t0) / duration);
-        const ease = 1 - Math.pow(1 - p, 3);
-        currentAngle = startAngle + extra * ease;
-        drawWheel();
-        if (p < 1) {
-          requestAnimationFrame(frame);
-        } else {
-          const slice = (Math.PI * 2) / entries.length;
-          const pointerAngle = (Math.PI * 1.5 - currentAngle) % (Math.PI * 2);
-          const norm = (pointerAngle + Math.PI * 2) % (Math.PI * 2);
-          const idx = Math.floor(norm / slice) % entries.length;
-          lastWinner = entries[idx];
-          document.getElementById('winnerBanner').textContent = `الفائز: ${lastWinner.name}`;
-          isSpinning = false;
-          document.getElementById('spinBtn').disabled = false;
-        }
-      }
-      requestAnimationFrame(frame);
-    }
-
-  (function boot() {
-  const FIXED_FIREBASE = {
-    apiKey: "AIzaSyAyyjpbW0rEnz75-0Bu7L914UxO4100Q",
-    databaseURL: "https://live-wheel-28229-default-rtdb.firebaseio.com"
-  };
-
-  const params = new URLSearchParams(window.location.search);
-  roomCode = params.get('room') || String(Math.floor(1000 + Math.random() * 9000));
-  const mode = params.get('mode');
-  const wantsHost = params.get('host') === '1' || mode !== 'join';
-
-  if (mode === 'join') {
-    isHost = false;
-  } else if (sessionStorage.getItem('gw_host_auth') === '1') {
-    isHost = true;
-  } else if (wantsHost) {
-    document.getElementById('pinModal').classList.add('open');
-  }
-
-  try {
-    localStorage.setItem('gw_fb_cfg', JSON.stringify(FIXED_FIREBASE));
-    if (!firebase.apps.length) {
-      firebase.initializeApp(FIXED_FIREBASE);
-    }
-  } catch (e) {
-    console.error(e);
-  }
-
-  updateRoomUI();
-  applyRoleUI();
-  connectRoom();
-  drawWheel();
-})();
-</script>
-</body>
-</html>
+      if (localStorage.getItem(deviceRoomKey())) {
+        msg.textContent = 'تم تسجيل مشاركتك مسبقاً من هذا الجهاز.';
+        msg.className = 'msg err';
+        syncJoin

@@ -9,27 +9,29 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
   <style>
     :root {
-      --bg: #0c0f16;
-      --panel: #161b28;
-      --panel-2: #1e2536;
+      --bg: #0b0e15;
+      --panel: #151a27;
+      --panel-2: #1d2435;
       --accent: #00d4ff;
       --accent-2: #ff4d8d;
       --text: #f4f7fc;
       --muted: #9aa6c0;
       --ok: #22c55e;
-      --border: #2c3650;
+      --err: #ef4444;
+      --border: #2b354f;
     }
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
     body {
       margin: 0;
       min-height: 100vh;
-      background: radial-gradient(circle at top, #151c2e 0%, var(--bg) 65%);
+      background: radial-gradient(circle at top, #172035 0%, var(--bg) 68%);
       color: var(--text);
       display: flex;
       flex-direction: column;
+      overflow-x: hidden;
     }
 
-    /* شريط علوي بسيط */
+    /* شريط علوي */
     .topbar {
       display: flex;
       align-items: center;
@@ -53,6 +55,7 @@
       height: 9px;
       border-radius: 50%;
       background: #64748b;
+      transition: background 0.2s ease, box-shadow 0.2s ease;
     }
     .dot.online { background: var(--ok); box-shadow: 0 0 10px var(--ok); }
 
@@ -74,14 +77,14 @@
     .plus-btn:hover { transform: scale(1.06); background: #29334b; }
     .plus-btn.visible { display: flex; }
 
-    /* شاشة الهوست النظيفة للبث */
+    /* شاشة البث (الهوست) */
     .stage {
       flex: 1;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: 12px 18px 28px;
+      padding: 10px 18px 28px;
       gap: 18px;
     }
     .wheel-stage {
@@ -94,24 +97,25 @@
     .pointer {
       width: 0;
       height: 0;
-      border-left: 18px solid transparent;
-      border-right: 18px solid transparent;
-      border-top: 34px solid var(--accent-2);
-      margin-bottom: -26px;
+      border-left: 19px solid transparent;
+      border-right: 19px solid transparent;
+      border-top: 36px solid var(--accent-2);
+      margin-bottom: -27px;
       z-index: 3;
-      filter: drop-shadow(0 4px 10px rgba(255, 77, 141, 0.45));
-      transition: transform 0.06s ease;
+      transform-origin: 50% 0%;
+      filter: drop-shadow(0 4px 12px rgba(255, 77, 141, 0.5));
+      transition: transform 0.05s ease-out;
     }
-    .pointer.tick { transform: rotate(-18deg); }
+    .pointer.tick { transform: rotate(-20deg); }
     canvas {
-      width: min(72vw, 470px);
-      height: min(72vw, 470px);
+      width: min(74vw, 480px);
+      height: min(74vw, 480px);
       border-radius: 50%;
       background: #101522;
-      box-shadow: 0 16px 45px rgba(0, 0, 0, 0.55);
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
     }
     .spin-btn {
-      padding: 13px 34px;
+      padding: 13px 36px;
       border-radius: 12px;
       border: none;
       background: linear-gradient(135deg, var(--accent), #38bdf8);
@@ -196,12 +200,12 @@
       border: 1px solid var(--border);
       font-weight: 700;
     }
-    .btn.danger { background: #ef4444; color: #fff; }
+    .btn.danger { background: var(--err); color: #fff; }
     .msg { font-size: 13px; min-height: 20px; color: var(--muted); }
     .msg.ok { color: var(--ok); font-weight: 700; }
     .msg.err { color: #f87171; font-weight: 700; }
 
-    /* القائمة المنبثقة للهوست فقط */
+    /* قائمة الهوست المنبثقة */
     .drawer-backdrop {
       position: fixed;
       inset: 0;
@@ -212,7 +216,7 @@
     }
     .drawer-backdrop.open { display: flex; }
     .drawer {
-      width: min(92vw, 410px);
+      width: min(92vw, 415px);
       height: 100%;
       background: var(--panel);
       border-left: 1px solid var(--border);
@@ -248,7 +252,7 @@
     }
     .section-title { font-size: 13px; font-weight: 800; color: var(--accent); }
     .row-gap { display: flex; gap: 8px; }
-    .chips { display: flex; flex-wrap: wrap; gap: 7px; max-height: 180px; overflow-y: auto; }
+    .chips { display: flex; flex-wrap: wrap; gap: 7px; max-height: 190px; overflow-y: auto; }
     .chip {
       background: #121724;
       border: 1px solid var(--border);
@@ -261,7 +265,7 @@
     }
     .chip button {
       border: none;
-      background: #ef4444;
+      background: var(--err);
       color: #fff;
       border-radius: 50%;
       width: 18px;
@@ -271,11 +275,11 @@
       line-height: 1;
     }
 
-    /* نافذة PIN للهوست */
+    /* نافذة PIN */
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.72);
+      background: rgba(0, 0, 0, 0.74);
       display: none;
       align-items: center;
       justify-content: center;
@@ -299,8 +303,8 @@
     .winner-modal {
       position: fixed;
       inset: 0;
-      background: rgba(4, 7, 14, 0.78);
-      backdrop-filter: blur(5px);
+      background: rgba(4, 7, 14, 0.8);
+      backdrop-filter: blur(6px);
       display: none;
       align-items: center;
       justify-content: center;
@@ -309,29 +313,24 @@
     }
     .winner-modal.open { display: flex; }
     .winner-card {
-      width: min(92vw, 480px);
-      background: radial-gradient(circle at top, #1f2a44 0%, #121725 75%);
+      width: min(92vw, 500px);
+      background: radial-gradient(circle at top, #212d4a 0%, #111624 78%);
       border: 2px solid var(--ok);
-      box-shadow: 0 24px 70px rgba(34, 197, 94, 0.25);
+      box-shadow: 0 24px 75px rgba(34, 197, 94, 0.28);
       border-radius: 24px;
-      padding: 34px 24px;
+      padding: 36px 24px;
       text-align: center;
       display: grid;
       gap: 14px;
       animation: popIn 0.28s cubic-bezier(0.2, 1.3, 0.4, 1);
     }
     @keyframes popIn {
-      from { transform: scale(0.75); opacity: 0; }
+      from { transform: scale(0.72); opacity: 0; }
       to { transform: scale(1); opacity: 1; }
     }
-    .winner-label {
-      font-size: 16px;
-      color: var(--accent);
-      font-weight: 800;
-      letter-spacing: 0.5px;
-    }
+    .winner-label { font-size: 16px; color: var(--accent); font-weight: 800; }
     .winner-name {
-      font-size: clamp(32px, 7vw, 52px);
+      font-size: clamp(34px, 7.5vw, 56px);
       font-weight: 900;
       color: #fff;
       word-break: break-word;
@@ -359,7 +358,7 @@
   <main id="hostStage" class="stage">
     <div class="wheel-stage">
       <div id="pointer" class="pointer"></div>
-      <canvas id="wheelCanvas" width="470" height="470"></canvas>
+      <canvas id="wheelCanvas" width="480" height="480"></canvas>
       <button id="spinBtn" class="spin-btn" onclick="spinWheel()">لف العجلة</button>
       <div id="winnerBanner" class="winner-banner"></div>
     </div>
@@ -397,7 +396,7 @@
     </div>
   </div>
 
-  <!-- القائمة المنبثقة (للهوست فقط) -->
+  <!-- قائمة الهوست المنبثقة -->
   <div id="drawerBackdrop" class="drawer-backdrop" onclick="if(event.target===this)closeDrawer()">
     <aside class="drawer">
       <div class="drawer-head">
@@ -443,7 +442,7 @@
     </aside>
   </div>
 
-  <!-- نافذة PIN لتأكيد الهوست -->
+  <!-- نافذة PIN للهوست -->
   <div id="pinModal" class="modal-backdrop">
     <div class="modal-card">
       <h3 style="margin:0;">رمز الهوست (PIN)</h3>
@@ -454,7 +453,7 @@
   </div>
 
   <script>
-    const HOST_PIN = '1234'; // غيّر رمز الهوست هنا قبل الرفع
+    const HOST_PIN = '1234';
     const FIXED_FIREBASE = {
       apiKey: 'AIzaSyAyyjpbW0rEnz75-0Bu7L914UxO4100Q',
       databaseURL: 'https://live-wheel-28229-default-rtdb.firebaseio.com'
@@ -468,13 +467,14 @@
     let isSpinning = false;
     let lastWinner = null;
     let entriesRef = null;
-    let takenRef = null;
     let audioCtx = null;
+    let cleaningRoom = false;
 
     function normalizeName(name) {
-      return name
+      return String(name || '')
         .trim()
         .toLowerCase()
+        .replace(/[\u064B-\u065F\u0670]/g, '')
         .replace(/\s+/g, ' ')
         .replace(/[أإآ]/g, 'ا')
         .replace(/ة/g, 'ه')
@@ -482,7 +482,24 @@
     }
 
     function nameKey(name) {
-      return encodeURIComponent(normalizeName(name)).replace(/\./g, '%2E');
+      const norm = normalizeName(name);
+      return encodeURIComponent(norm).replace(/\./g, '%2E') || 'empty';
+    }
+
+    function dedupeEntries(list) {
+      const seen = new Set();
+      const unique = [];
+      for (const item of list) {
+        const norm = normalizeName(item && item.name);
+        if (!norm || seen.has(norm)) continue;
+        seen.add(norm);
+        unique.push({
+          id: item.id,
+          name: String(item.name).trim(),
+          key: item.key || nameKey(item.name)
+        });
+      }
+      return unique;
     }
 
     function deviceKey() {
@@ -498,6 +515,10 @@
       return `gw_joined_${roomCode}`;
     }
 
+    function storageKey() {
+      return `gw_entries_${roomCode}`;
+    }
+
     function playTick(pitch = 920) {
       try {
         if (!audioCtx) {
@@ -511,13 +532,13 @@
         const gain = audioCtx.createGain();
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(pitch, now);
-        osc.frequency.exponentialRampToValueAtTime(220, now + 0.035);
-        gain.gain.setValueAtTime(0.14, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+        osc.frequency.exponentialRampToValueAtTime(210, now + 0.035);
+        gain.gain.setValueAtTime(0.15, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.042);
         osc.connect(gain);
         gain.connect(audioCtx.destination);
         osc.start(now);
-        osc.stop(now + 0.045);
+        osc.stop(now + 0.048);
 
         const ptr = document.getElementById('pointer');
         if (ptr) {
@@ -537,12 +558,12 @@
           const gain = audioCtx.createGain();
           osc.type = 'sine';
           osc.frequency.setValueAtTime(freq, now);
-          gain.gain.setValueAtTime(0.12, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+          gain.gain.setValueAtTime(0.13, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
           osc.connect(gain);
           gain.connect(audioCtx.destination);
           osc.start(now);
-          osc.stop(now + 0.38);
+          osc.stop(now + 0.4);
         });
       } catch (_) {}
     }
@@ -565,7 +586,7 @@
       const box = document.getElementById('qrcode');
       box.innerHTML = '';
       if (window.QRCode) {
-        new QRCode(box, { text: url, width: 84, height: 84 });
+        new QRCode(box, { text: url, width: 86, height: 86 });
       }
     }
 
@@ -634,6 +655,7 @@
         sessionStorage.setItem('gw_host_auth', '1');
         document.getElementById('pinModal').classList.remove('open');
         applyRoleUI();
+        cleanupDuplicatesIfHost();
         drawWheel();
       } else {
         document.getElementById('pinMsg').textContent = 'رمز الهوست غير صحيح.';
@@ -675,16 +697,13 @@
       }
     }
 
-    function storageKey() {
-      return `gw_entries_${roomCode}`;
-    }
-
     function saveFirebase() {
       const apiKey = document.getElementById('fbApiKey').value.trim();
       const databaseURL = document.getElementById('fbDbUrl').value.trim();
       const msg = document.getElementById('fbMsg');
       if (!apiKey || !databaseURL.startsWith('https://')) {
         msg.textContent = 'أدخل apiKey ورابط قاعدة بيانات صحيح يبدأ بـ https://';
+        msg.className = 'msg err';
         return;
       }
       localStorage.setItem('gw_fb_cfg', JSON.stringify({ apiKey, databaseURL }));
@@ -706,27 +725,63 @@
       }
     }
 
+    function cleanupDuplicatesIfHost() {
+      if (!isHost || !firebase.apps.length || cleaningRoom) return;
+      const root = firebase.database().ref(`rooms/${roomCode}`);
+      root.child('entries').once('value', (snap) => {
+        const val = snap.val();
+        if (!val) return;
+        const rawList = Object.entries(val).map(([id, item]) =>
+          typeof item === 'string'
+            ? { id, name: item, key: nameKey(item) }
+            : { id, name: item.name, key: item.key || nameKey(item.name) }
+        );
+        const cleaned = dedupeEntries(rawList);
+        if (cleaned.length === rawList.length) return;
+        cleaningRoom = true;
+        const cleanObj = {};
+        const takenObj = {};
+        cleaned.forEach((e) => {
+          cleanObj[e.id] = { name: e.name, key: e.key };
+          takenObj[e.key] = { name: e.name, at: Date.now() };
+        });
+        root.update({ entries: cleanObj, takenNames: takenObj }).finally(() => {
+          cleaningRoom = false;
+        });
+      });
+    }
+
     function connectRoom() {
       const dot = document.getElementById('statusDot');
       if (entriesRef) entriesRef.off();
       if (firebase.apps.length) {
         const root = firebase.database().ref(`rooms/${roomCode}`);
         entriesRef = root.child('entries');
-        takenRef = root.child('takenNames');
         dot.classList.add('online');
+
         entriesRef.on('value', (snap) => {
           const val = snap.val();
-          entries = val
+          const rawList = val
             ? Object.entries(val).map(([id, item]) =>
-                typeof item === 'string' ? { id, name: item } : { id, name: item.name, key: item.key }
+                typeof item === 'string'
+                  ? { id, name: item, key: nameKey(item) }
+                  : { id, name: item.name, key: item.key || nameKey(item.name) }
               )
             : [];
+
+          const cleaned = dedupeEntries(rawList);
+          entries = cleaned;
           renderEntries();
           drawWheel();
+
+          if (isHost && cleaned.length !== rawList.length) {
+            cleanupDuplicatesIfHost();
+          }
         });
       } else {
         dot.classList.remove('online');
-        entries = JSON.parse(localStorage.getItem(storageKey()) || '[]');
+        const rawList = JSON.parse(localStorage.getItem(storageKey()) || '[]');
+        entries = dedupeEntries(rawList);
         renderEntries();
         drawWheel();
       }
@@ -739,10 +794,255 @@
 
     function submitEntry() {
       const inp = document.getElementById('joinNameInput');
+      const btn = document.getElementById('joinBtn');
       const name = inp.value.trim();
       const msg = document.getElementById('joinMsg');
 
       if (localStorage.getItem(deviceRoomKey())) {
         msg.textContent = 'تم تسجيل مشاركتك مسبقاً من هذا الجهاز.';
         msg.className = 'msg err';
-        syncJoin
+        syncJoinLockUI();
+        return;
+      }
+
+      if (!name || name.length < 2) {
+        msg.textContent = 'اكتب اسمك (حرفين على الأقل).';
+        msg.className = 'msg err';
+        return;
+      }
+
+      const key = nameKey(name);
+      if (isDuplicateName(name)) {
+        msg.textContent = 'هذا الاسم مسجّل مسبقاً، لا يُسمح بالتكرار.';
+        msg.className = 'msg err';
+        return;
+      }
+
+      btn.disabled = true;
+      if (firebase.apps.length) {
+        const lockRef = firebase.database().ref(`rooms/${roomCode}/takenNames/${key}`);
+        lockRef.transaction((current) => {
+          if (current) return;
+          return { device: deviceKey(), name, at: Date.now() };
+        }, (err, committed) => {
+          btn.disabled = false;
+          if (err) {
+            msg.textContent = 'حدث خطأ في الاتصال.';
+            msg.className = 'msg err';
+            return;
+          }
+          if (!committed) {
+            msg.textContent = 'هذا الاسم مستخدم بالفعل في هذا السحب.';
+            msg.className = 'msg err';
+            return;
+          }
+          firebase.database().ref(`rooms/${roomCode}/entries`).push({ name, key });
+          localStorage.setItem(deviceRoomKey(), name);
+          msg.textContent = 'تم تسجيل مشاركتك بنجاح.';
+          msg.className = 'msg ok';
+          syncJoinLockUI();
+        });
+      } else {
+        const list = dedupeEntries(JSON.parse(localStorage.getItem(storageKey()) || '[]'));
+        if (list.some((e) => normalizeName(e.name) === normalizeName(name))) {
+          btn.disabled = false;
+          msg.textContent = 'هذا الاسم مسجّل مسبقاً.';
+          msg.className = 'msg err';
+          return;
+        }
+        list.push({ id: String(Date.now() + Math.random()), name, key });
+        localStorage.setItem(storageKey(), JSON.stringify(list));
+        localStorage.setItem(deviceRoomKey(), name);
+        btn.disabled = false;
+        msg.textContent = 'تم التسجيل محلياً (بانتظار ربط Firebase من الهوست).';
+        msg.className = 'msg';
+        syncJoinLockUI();
+      }
+    }
+
+    function addManual() {
+      if (!isHost) return;
+      const inp = document.getElementById('manualNameInput');
+      const name = inp.value.trim();
+      if (!name) return;
+      if (isDuplicateName(name)) {
+        alert('الاسم موجود مسبقاً في العجلة.');
+        return;
+      }
+      const key = nameKey(name);
+      if (firebase.apps.length) {
+        firebase.database().ref(`rooms/${roomCode}/takenNames/${key}`).set({ device: 'host', name, at: Date.now() });
+        firebase.database().ref(`rooms/${roomCode}/entries`).push({ name, key });
+      } else {
+        entries.push({ id: String(Date.now() + Math.random()), name, key });
+        localStorage.setItem(storageKey(), JSON.stringify(entries));
+        renderEntries();
+        drawWheel();
+      }
+      inp.value = '';
+    }
+
+    function removeEntry(id) {
+      if (!isHost) return;
+      const target = entries.find((e) => e.id === id);
+      if (firebase.apps.length) {
+        firebase.database().ref(`rooms/${roomCode}/entries/${id}`).remove();
+        if (target && target.key) {
+          firebase.database().ref(`rooms/${roomCode}/takenNames/${target.key}`).remove();
+        }
+      } else {
+        entries = entries.filter((e) => e.id !== id);
+        localStorage.setItem(storageKey(), JSON.stringify(entries));
+        renderEntries();
+        drawWheel();
+      }
+    }
+
+    function removeWinner() {
+      if (!isHost || !lastWinner) return;
+      removeEntry(lastWinner.id);
+      lastWinner = null;
+      document.getElementById('winnerBanner').textContent = '';
+    }
+
+    function clearEntries() {
+      if (!isHost) return;
+      lastWinner = null;
+      document.getElementById('winnerBanner').textContent = '';
+      if (firebase.apps.length) {
+        firebase.database().ref(`rooms/${roomCode}`).update({ entries: null, takenNames: null });
+      } else {
+        entries = [];
+        localStorage.setItem(storageKey(), '[]');
+        renderEntries();
+        drawWheel();
+      }
+    }
+
+    function renderEntries() {
+      document.getElementById('entriesCount').textContent = entries.length;
+      const wrap = document.getElementById('entriesChips');
+      wrap.innerHTML = '';
+      entries.forEach((e) => {
+        const chip = document.createElement('div');
+        chip.className = 'chip';
+        chip.innerHTML = `<span>${e.name}</span><button onclick="removeEntry('${e.id}')">×</button>`;
+        wrap.appendChild(chip);
+      });
+    }
+
+    function drawWheel() {
+      const canvas = document.getElementById('wheelCanvas');
+      const ctx = canvas.getContext('2d');
+      const cx = canvas.width / 2;
+      const cy = canvas.height / 2;
+      const r = cx - 8;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      if (!entries.length) {
+        ctx.fillStyle = '#1b2234';
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#9aa6c0';
+        ctx.font = 'bold 21px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('بانتظار المشاركين...', cx, cy);
+        return;
+      }
+
+      const slice = (Math.PI * 2) / entries.length;
+      entries.forEach((entry, i) => {
+        const start = currentAngle + i * slice;
+        const end = start + slice;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, r, start, end);
+        ctx.fillStyle = COLORS[i % COLORS.length];
+        ctx.fill();
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(start + slice / 2);
+        ctx.fillStyle = '#090d16';
+        ctx.font = 'bold 16px sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(entry.name.slice(0, 16), r - 18, 6);
+        ctx.restore();
+      });
+    }
+
+    function spinWheel() {
+      if (!isHost || isSpinning || !entries.length) return;
+      isSpinning = true;
+      closeWinnerModal();
+      document.getElementById('spinBtn').disabled = true;
+
+      const startAngle = currentAngle;
+      const extra = (Math.PI * 2) * (6 + Math.random() * 4);
+      const duration = 4600;
+      const t0 = performance.now();
+      const slice = (Math.PI * 2) / entries.length;
+      let lastTickIndex = Math.floor(currentAngle / slice);
+
+      function frame(now) {
+        const p = Math.min(1, (now - t0) / duration);
+        const ease = 1 - Math.pow(1 - p, 3);
+        currentAngle = startAngle + extra * ease;
+
+        const tickIndex = Math.floor(currentAngle / slice);
+        if (tickIndex !== lastTickIndex) {
+          lastTickIndex = tickIndex;
+          playTick(750 + (1 - p) * 420);
+        }
+
+        drawWheel();
+        if (p < 1) {
+          requestAnimationFrame(frame);
+        } else {
+          const pointerAngle = (Math.PI * 1.5 - currentAngle) % (Math.PI * 2);
+          const norm = (pointerAngle + Math.PI * 2) % (Math.PI * 2);
+          const idx = Math.floor(norm / slice) % entries.length;
+          lastWinner = entries[idx];
+          document.getElementById('winnerBanner').textContent = `الفائز: ${lastWinner.name}`;
+          openWinnerModal(lastWinner.name);
+          playWinFanfare();
+          isSpinning = false;
+          document.getElementById('spinBtn').disabled = false;
+        }
+      }
+      requestAnimationFrame(frame);
+    }
+
+    (function boot() {
+      const params = new URLSearchParams(window.location.search);
+      roomCode = params.get('room') || String(Math.floor(1000 + Math.random() * 9000));
+      const mode = params.get('mode');
+      const wantsHost = params.get('host') === '1' || mode !== 'join';
+
+      if (mode === 'join') {
+        isHost = false;
+      } else if (sessionStorage.getItem('gw_host_auth') === '1') {
+        isHost = true;
+      } else if (wantsHost) {
+        document.getElementById('pinModal').classList.add('open');
+      }
+
+      try {
+        localStorage.setItem('gw_fb_cfg', JSON.stringify(FIXED_FIREBASE));
+        if (!firebase.apps.length) {
+          firebase.initializeApp(FIXED_FIREBASE);
+        }
+      } catch (e) {
+        console.error(e);
+      }
+
+      updateRoomUI();
+      applyRoleUI();
+      connectRoom();
+      cleanupDuplicatesIfHost();
+      drawWheel();
+    })();
+  </script>
+</body>
+</html>

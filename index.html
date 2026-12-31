@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>عجلة السحب المباشرة - Giveaway Wheel</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <style>
+    :root {
+      --bg: #0c0f16;
+      --panel: #161b28;
+      --panel-2: #1e2536;
+      --accent: #00d4ff;
+      --accent-2: #ff4d8d;
+      --text: #f4f7fc;
+      --muted: #9aa6c0;
+      --ok: #22c55e;
+      --border: #2c3650;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #151c2e 0%, var(--bg) 65%);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* شريط علوي بسيط */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 18px;
+      gap: 10px;
+    }
+    .room-pill {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #64748b;
+    }
+    .dot.online { background: var(--ok); box-shadow: 0 0 10px var(--ok); }
+
+    .plus-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 26px;
+      line-height: 1;
+      cursor: pointer;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .plus-btn:hover { transform: scale(1.06); background: #29334b; }
+    .plus-btn.visible { display: flex; }
+
+    /* شاشة الهوست النظيفة للبث */
+    .stage {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px 18px 28px;
+      gap: 18px;
+    }
+    .wheel-stage {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+    .pointer {
+      width: 0;
+      height: 0;
+      border-left: 18px solid transparent;
+      border-right: 18px solid transparent;
+      border-top: 34px solid var(--accent-2);
+      margin-bottom: -26px;
+      z-index: 3;
+      filter: drop-shadow(0 4px 10px rgba(255, 77, 141, 0.45));
+    }
+    canvas {
+      width: min(72vw, 470px);
+      height: min(72vw, 470px);
+      border-radius: 50%;
+      background: #101522;
+      box-shadow: 0 16px 45px rgba(0, 0, 0, 0.55);
+    }
+    .spin-btn {
+      padding: 13px 34px;
+      border-radius: 12px;
+      border: none;
+      background: linear-gradient(135deg, var(--accent), #38bdf8);
+      color: #061018;
+      font-size: 17px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .spin-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .winner-banner {
+      min-height: 36px;
+      font-size: 24px;
+      font-weight: 900;
+      color: var(--ok);
+      text-align: center;
+    }
+
+    .qr-bar {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 10px 16px;
+      border-radius: 16px;
+    }
+    #qrcode {
+      background: #fff;
+      padding: 6px;
+      border-radius: 10px;
+      line-height: 0;
+    }
+    .qr-meta { font-size: 13px; color: var(--muted); }
+    .qr-meta strong { display: block; color: var(--text); font-size: 16px; margin-bottom: 2px; }
+
+    /* شاشة المشارك المقفلة */
+    .join-wrap {
+      flex: 1;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .join-card {
+      width: 100%;
+      max-width: 400px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 24px;
+      display: grid;
+      gap: 14px;
+      text-align: center;
+    }
+    .join-card h2 { margin: 0; font-size: 22px; }
+    .join-card p { margin: 0; color: var(--muted); font-size: 14px; }
+
+    input {
+      width: 100%;
+      padding: 11px 13px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0d111b;
+      color: var(--text);
+      font-size: 15px;
+    }
+    input[readonly] { opacity: 0.75; cursor: not-allowed; }
+    .btn {
+      padding: 11px 14px;
+      border-radius: 10px;
+      border: none;
+      background: var(--accent);
+      color: #061018;
+      font-weight: 800;
+      font-size: 15px;
+      cursor: pointer;
+    }
+    .btn.secondary {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      font-weight: 700;
+    }
+    .btn.danger { background: #ef4444; color: #fff; }
+    .msg { font-size: 13px; min-height: 20px; color: var(--muted); }
+    .msg.ok { color: var(--ok); font-weight: 700; }
+
+    /* القائمة المنبثقة للهوست فقط */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      display: none;
+      justify-content: flex-start;
+      z-index: 50;
+    }
+    .drawer-backdrop.open { display: flex; }
+    .drawer {
+      width: min(92vw, 410px);
+      height: 100%;
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      padding: 18px;
+      overflow-y: auto;
+      display: grid;
+      gap: 16px;
+      align-content: start;
+    }
+    .drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+    }
+    .drawer-head h3 { margin: 0; font-size: 17px; }
+    .close-btn {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      cursor: pointer;
+    }
+    .section-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      display: grid;
+      gap: 10px;
+    }
+    .section-title { font-size: 13px; font-weight: 800; color: var(--accent); }
+    .row-gap { display: flex; gap: 8px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 7px; max-height: 180px; overflow-y: auto; }
+    .chip {
+      background: #121724;
+      border: 1px solid var(--border);
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .chip button {
+      border: none;
+      background: #ef4444;
+      color: #fff;
+      border-radius: 50%;
+      width: 18px;
+      height: 18px;
+      font-size: 12px;
+      cursor: pointer;
+      line-height: 1;
+    }
+
+    /* نافذة PIN للهوست */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 60;
+      padding: 18px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      width: 100%;
+      max-width: 340px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      display: grid;
+      gap: 12px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="room-pill">
+      <span id="statusDot" class="dot"></span>
+      <span>كود السحب: <strong id="roomDisplay">----</strong></span>
+    </div>
+    <button id="plusBtn" class="plus-btn" title="إعدادات الهوست" onclick="openDrawer()">+</button>
+  </header>
+
+  <!-- شاشة البث (الهوست) -->
+  <main id="hostStage" class="stage">
+    <div class="wheel-stage">
+      <div class="pointer"></div>
+      <canvas id="wheelCanvas" width="470" height="470"></canvas>
+      <button id="spinBtn" class="spin-btn" onclick="spinWheel()">لف العجلة</button>
+      <div id="winnerBanner" class="winner-banner"></div>
+    </div>
+
+    <div class="qr-bar">
+      <div id="qrcode"></div>
+      <div class="qr-meta">
+        <strong>امسح للدخول</strong>
+        <span>أو استخدم الكود بالأعلى</span>
+      </div>
+    </div>
+  </main>
+
+  <!-- شاشة المشارك (مقفلة: اسم + مشاركة فقط) -->
+  <main id="joinStage" class="join-wrap">
+    <div class="join-card">
+      <h2>مشاركة في السحب</h2>
+      <p>أدخل اسمك فقط لتسجيله في العجلة</p>
+      <input id="joinRoomCode" readonly />
+      <input id="joinNameInput" placeholder="اكتب اسمك هنا..." maxlength="30" onkeydown="if(event.key==='Enter')submitEntry()" />
+      <button class="btn" onclick="submitEntry()">مشاركة</button>
+      <div id="joinMsg" class="msg"></div>
+    </div>
+  </main>
+
+  <!-- القائمة المنبثقة (للهوست فقط) -->
+  <div id="drawerBackdrop" class="drawer-backdrop" onclick="if(event.target===this)closeDrawer()">
+    <aside class="drawer">
+      <div class="drawer-head">
+        <h3>لوحة الهوست</h3>
+        <button class="close-btn" onclick="closeDrawer()">إغلاق</button>
+      </div>
+
+      <div class="section-box">
+        <div class="section-title">التحكم بالغرفة والعرض</div>
+        <div class="row-gap">
+          <button class="btn secondary" style="flex:1" onclick="newRoomCode()">كود جديد</button>
+          <button class="btn secondary" style="flex:1" onclick="previewParticipant()">معاينة المشارك</button>
+        </div>
+        <div class="row-gap">
+          <button class="btn secondary" style="flex:1" onclick="removeWinner()">حذف الفائز</button>
+          <button class="btn danger" style="flex:1" onclick="clearEntries()">مسح الأسماء</button>
+        </div>
+      </div>
+
+      <div class="section-box">
+        <div class="section-title">رابط المشاركين (URL)</div>
+        <input id="joinUrlInput" readonly />
+        <button class="btn" onclick="copyJoinUrl()">نسخ الرابط</button>
+        <div id="copyMsg" class="msg"></div>
+      </div>
+
+      <div class="section-box">
+        <div class="section-title">المشاركون (<span id="entriesCount">0</span>)</div>
+        <div class="row-gap">
+          <input id="manualNameInput" placeholder="إضافة اسم يدوياً..." onkeydown="if(event.key==='Enter')addManual()" />
+          <button class="btn" onclick="addManual()">إضافة</button>
+        </div>
+        <div id="entriesChips" class="chips"></div>
+      </div>
+
+      <div class="section-box">
+        <div class="section-title">ربط Firebase Realtime Database</div>
+        <input id="fbApiKey" placeholder="apiKey" />
+        <input id="fbDbUrl" placeholder="https://your-project-default-rtdb.firebaseio.com" />
+        <button class="btn secondary" onclick="saveFirebase()">حفظ وربط المزامنة</button>
+        <div id="fbMsg" class="msg"></div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- نافذة PIN لتأكيد الهوست -->
+  <div id="pinModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3 style="margin:0;">رمز الهوست (PIN)</h3>
+      <input id="pinInput" type="password" placeholder="أدخل رمز الهوست" onkeydown="if(event.key==='Enter')verifyPin()" />
+      <button class="btn" onclick="verifyPin()">دخول كـ Host</button>
+      <div id="pinMsg" class="msg"></div>
+    </div>
+  </div>
+
+  <script>
+    const HOST_PIN = '1234'; // غيّر رمز الهوست هنا قبل الرفع
+    const COLORS = ['#00d4ff', '#ff4d8d', '#ffb703', '#8338ec', '#06d6a0', '#fb5607', '#3a86ff', '#ffbe0b'];
+
+    let isHost = false;
+    let roomCode = '';
+    let entries = [];
+    let currentAngle = 0;
+    let isSpinning = false;
+    let lastWinner = null;
+    let dbRef = null;
+
+    function getBaseUrl() {
+      const u = new URL(window.location.href);
+      u.search = '';
+      u.hash = '';
+      return u.toString();
+    }
+
+    function buildJoinUrl(code) {
+      const u = new URL(getBaseUrl());
+      u.searchParams.set('room', code);
+      u.searchParams.set('mode', 'join');
+      return u.toString();
+    }
+
+    function renderQr(url) {
+      const box = document.getElementById('qrcode');
+      box.innerHTML = '';
+      if (window.QRCode) {
+        new QRCode(box, { text: url, width: 84, height: 84 });
+      }
+    }
+
+    function updateRoomUI() {
+      document.getElementById('roomDisplay').textContent = roomCode;
+      document.getElementById('joinRoomCode').value = roomCode;
+      const joinUrl = buildJoinUrl(roomCode);
+      document.getElementById('joinUrlInput').value = joinUrl;
+      renderQr(joinUrl);
+    }
+
+    function applyRoleUI() {
+      document.getElementById('hostStage').style.display = isHost ? 'flex' : 'none';
+      document.getElementById('joinStage').style.display = isHost ? 'none' : 'flex';
+      document.getElementById('plusBtn').classList.toggle('visible', isHost);
+      document.getElementById('spinBtn').style.display = isHost ? 'inline-block' : 'none';
+      if (!isHost) closeDrawer();
+    }
+
+    function openDrawer() {
+      if (!isHost) return;
+      document.getElementById('drawerBackdrop').classList.add('open');
+    }
+
+    function closeDrawer() {
+      document.getElementById('drawerBackdrop').classList.remove('open');
+    }
+
+    function previewParticipant() {
+      window.open(buildJoinUrl(roomCode), '_blank', 'noopener');
+    }
+
+    function verifyPin() {
+      const val = document.getElementById('pinInput').value.trim();
+      if (val === HOST_PIN) {
+        isHost = true;
+        sessionStorage.setItem('gw_host_auth', '1');
+        document.getElementById('pinModal').classList.remove('open');
+        applyRoleUI();
+        drawWheel();
+      } else {
+        document.getElementById('pinMsg').textContent = 'رمز الهوست غير صحيح.';
+      }
+    }
+
+    async function copyJoinUrl() {
+      const input = document.getElementById('joinUrlInput');
+      const msg = document.getElementById('copyMsg');
+      try {
+        await navigator.clipboard.writeText(input.value);
+        msg.textContent = 'تم نسخ الرابط.';
+        msg.className = 'msg ok';
+      } catch {
+        input.select();
+        document.execCommand('copy');
+        msg.textContent = 'تم نسخ الرابط.';
+        msg.className = 'msg ok';
+      }
+    }
+
+    function newRoomCode() {
+      if (!isHost) return;
+      roomCode = String(Math.floor(1000 + Math.random() * 9000));
+      const u = new URL(window.location.href);
+      u.searchParams.set('room', roomCode);
+      u.searchParams.set('host', '1');
+      window.history.replaceState({}, '', u);
+      entries = [];
+      lastWinner = null;
+      document.getElementById('winnerBanner').textContent = '';
+      updateRoomUI();
+      connectRoom();
+      persistEntries();
+    }
+
+    function storageKey() {
+      return `gw_entries_${roomCode}`;
+    }
+
+    function saveFirebase() {
+      const apiKey = document.getElementById('fbApiKey').value.trim();
+      const databaseURL = document.getElementById('fbDbUrl').value.trim();
+      const msg = document.getElementById('fbMsg');
+      if (!apiKey || !databaseURL.startsWith('https://')) {
+        msg.textContent = 'أدخل apiKey ورابط قاعدة بيانات صحيح يبدأ بـ https://';
+        return;
+      }
+      localStorage.setItem('gw_fb_cfg', JSON.stringify({ apiKey, databaseURL }));
+      initFirebase();
+      msg.textContent = 'تم حفظ الإعدادات.';
+      msg.className = 'msg ok';
+    }
+
+    function initFirebase() {
+      const raw = localStorage.getItem('gw_fb_cfg');
+      if (!raw) return;
+      const cfg = JSON.parse(raw);
+      document.getElementById('fbApiKey').value = cfg.apiKey || '';
+      document.getElementById('fbDbUrl').value = cfg.databaseURL || '';
+      try {
+        if (!firebase.apps.length) firebase.initializeApp(cfg);
+        connectRoom();
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    function connectRoom() {
+      const dot = document.getElementById('statusDot');
+      if (dbRef) dbRef.off();
+      if (firebase.apps.length) {
+        dbRef = firebase.database().ref(`rooms/${roomCode}/entries`);
+        dot.classList.add('online');
+        dbRef.on('value', (snap) => {
+          const val = snap.val();
+          entries = val ? Object.entries(val).map(([id, name]) => ({ id, name })) : [];
+          renderEntries();
+          drawWheel();
+        });
+      } else {
+        dot.classList.remove('online');
+        entries = JSON.parse(localStorage.getItem(storageKey()) || '[]');
+        renderEntries();
+        drawWheel();
+      }
+    }
+
+    function persistEntries() {
+      if (dbRef) {
+        const obj = {};
+        entries.forEach((e) => { obj[e.id] = e.name; });
+        dbRef.set(obj);
+      } else {
+        localStorage.setItem(storageKey(), JSON.stringify(entries));
+      }
+    }
+
+    function submitEntry() {
+      const name = document.getElementById('joinNameInput').value.trim();
+      const msg = document.getElementById('joinMsg');
+      if (!name) {
+        msg.textContent = 'اكتب اسمك أولاً.';
+        return;
+      }
+      if (firebase.apps.length) {
+        firebase.database().ref(`rooms/${roomCode}/entries`).push(name);
+        msg.textContent = 'تم تسجيل مشاركتك بنجاح.';
+        msg.className = 'msg ok';
+      } else {
+        const list = JSON.parse(localStorage.getItem(storageKey()) || '[]');
+        list.push({ id: String(Date.now() + Math.random()), name });
+        localStorage.setItem(storageKey(), JSON.stringify(list));
+        msg.textContent = 'تم التسجيل محلياً (بانتظار ربط Firebase من الهوست).';
+        msg.className = 'msg';
+      }
+      document.getElementById('joinNameInput').value = '';
+    }
+
+    function addManual() {
+      if (!isHost) return;
+      const inp = document.getElementById('manualNameInput');
+      const name = inp.value.trim();
+      if (!name) return;
+      if (dbRef) {
+        dbRef.push(name);
+      } else {
+        entries.push({ id: String(Date.now() + Math.random()), name });
+        persistEntries();
+        renderEntries();
+        drawWheel();
+      }
+      inp.value = '';
+    }
+
+    function removeEntry(id) {
+      if (!isHost) return;
+      entries = entries.filter((e) => e.id !== id);
+      persistEntries();
+      renderEntries();
+      drawWheel();
+    }
+
+    function removeWinner() {
+      if (!isHost || !lastWinner) return;
+      entries = entries.filter((e) => e.id !== lastWinner.id);
+      lastWinner = null;
+      document.getElementById('winnerBanner').textContent = '';
+      persistEntries();
+      renderEntries();
+      drawWheel();
+    }
+
+    function clearEntries() {
+      if (!isHost) return;
+      entries = [];
+      lastWinner = null;
+      document.getElementById('winnerBanner').textContent = '';
+      persistEntries();
+      renderEntries();
+      drawWheel();
+    }
+
+    function renderEntries() {
+      document.getElementById('entriesCount').textContent = entries.length;
+      const wrap = document.getElementById('entriesChips');
+      wrap.innerHTML = '';
+      entries.forEach((e) => {
+        const chip = document.createElement('div');
+        chip.className = 'chip';
+        chip.innerHTML = `<span>${e.name}</span><button onclick="removeEntry('${e.id}')">×</button>`;
+        wrap.appendChild(chip);
+      });
+    }
+
+    function drawWheel() {
+      const canvas = document.getElementById('wheelCanvas');
+      const ctx = canvas.getContext('2d');
+      const cx = canvas.width / 2;
+      const cy = canvas.height / 2;
+      const r = cx - 8;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      if (!entries.length) {
+        ctx.fillStyle = '#1b2234';
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#9aa6c0';
+        ctx.font = 'bold 21px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('بانتظار المشاركين...', cx, cy);
+        return;
+      }
+
+      const slice = (Math.PI * 2) / entries.length;
+      entries.forEach((entry, i) => {
+        const start = currentAngle + i * slice;
+        const end = start + slice;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, r, start, end);
+        ctx.fillStyle = COLORS[i % COLORS.length];
+        ctx.fill();
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(start + slice / 2);
+        ctx.fillStyle = '#090d16';
+        ctx.font = 'bold 16px sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(entry.name.slice(0, 16), r - 18, 6);
+        ctx.restore();
+      });
+    }
+
+    function spinWheel() {
+      if (!isHost || isSpinning || !entries.length) return;
+      isSpinning = true;
+      document.getElementById('spinBtn').disabled = true;
+      const startAngle = currentAngle;
+      const extra = (Math.PI * 2) * (6 + Math.random() * 4);
+      const duration = 4300;
+      const t0 = performance.now();
+
+      function frame(now) {
+        const p = Math.min(1, (now - t0) / duration);
+        const ease = 1 - Math.pow(1 - p, 3);
+        currentAngle = startAngle + extra * ease;
+        drawWheel();
+        if (p < 1) {
+          requestAnimationFrame(frame);
+        } else {
+          const slice = (Math.PI * 2) / entries.length;
+          const pointerAngle = (Math.PI * 1.5 - currentAngle) % (Math.PI * 2);
+          const norm = (pointerAngle + Math.PI * 2) % (Math.PI * 2);
+          const idx = Math.floor(norm / slice) % entries.length;
+          lastWinner = entries[idx];
+          document.getElementById('winnerBanner').textContent = `الفائز: ${lastWinner.name}`;
+          isSpinning = false;
+          document.getElementById('spinBtn').disabled = false;
+        }
+      }
+      requestAnimationFrame(frame);
+    }
+
+  (function boot() {
+  const FIXED_FIREBASE = {
+    apiKey: "AIzaSyAyyjpbW0rEnz75-0Bu7L914UxO4100Q",
+    databaseURL: "https://live-wheel-28229-default-rtdb.firebaseio.com"
+  };
+
+  const params = new URLSearchParams(window.location.search);
+  roomCode = params.get('room') || String(Math.floor(1000 + Math.random() * 9000));
+  const mode = params.get('mode');
+  const wantsHost = params.get('host') === '1' || mode !== 'join';
+
+  if (mode === 'join') {
+    isHost = false;
+  } else if (sessionStorage.getItem('gw_host_auth') === '1') {
+    isHost = true;
+  } else if (wantsHost) {
+    document.getElementById('pinModal').classList.add('open');
+  }
+
+  try {
+    localStorage.setItem('gw_fb_cfg', JSON.stringify(FIXED_FIREBASE));
+    if (!firebase.apps.length) {
+      firebase.initializeApp(FIXED_FIREBASE);
+    }
+  } catch (e) {
+    console.error(e);
+  }
+
+  updateRoomUI();
+  applyRoleUI();
+  connectRoom();
+  drawWheel();
+})();
+</script>
+</body>
+</html>
